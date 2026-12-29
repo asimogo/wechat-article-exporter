@@ -122,14 +122,6 @@
                 </UButton>
               </div>
             </div>
-            <UButton
-              v-if="isDev"
-              :loading="pullArticleLoading"
-              class="absolute top-3 right-3"
-              @click="pullData(credential.biz)"
-            >
-              拉取数据
-            </UButton>
           </li>
         </ul>
       </div>
@@ -139,11 +131,11 @@
 
 <script setup lang="ts">
 import dayjs from 'dayjs';
-import { getArticleList, getArticleListWithCredential } from '~/apis';
+import { findValidCredential, getArticleList } from '~/apis';
 import LoginModal from '~/components/modal/Login.vue';
 import toastFactory from '~/composables/toast';
 import useLoginCheck from '~/composables/useLoginCheck';
-import { CREDENTIAL_API_HOST, CREDENTIAL_LIVE_MINUTES, isDev } from '~/config';
+import { CREDENTIAL_API_HOST, CREDENTIAL_LIVE_MINUTES } from '~/config';
 import { getInfoCache, type MpAccount } from '~/store/v2/info';
 import type { ParsedCredential } from '~/types/credential';
 
@@ -155,14 +147,6 @@ const emit = defineEmits<{
 
 const open = defineModel<boolean>('open', { default: false });
 const state = defineModel<CredentialState>('state', { default: 'inactive' });
-
-const pullArticleLoading = ref(false);
-async function pullData(fakeid: string) {
-  pullArticleLoading.value = true;
-  const articles = await getArticleListWithCredential(fakeid);
-  console.log(articles);
-  pullArticleLoading.value = false;
-}
 
 const tabs = [
   {
@@ -517,7 +501,8 @@ async function addAccount(credential: ParsedCredential) {
   if (credential.added || addingBiz.value === credential.biz) {
     return;
   }
-  if (!checkLogin()) return;
+  // 有效 Credential 走微信客户端接口，无需登录公众号后台
+  if (!findValidCredential(credential.biz) && !checkLogin()) return;
 
   addingBiz.value = credential.biz;
   const nickname = credential.nickname || credential.biz;

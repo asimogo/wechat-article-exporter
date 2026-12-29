@@ -1,4 +1,4 @@
-import type { AppMsgExWithFakeID, PublishInfo, PublishPage } from '~/types/types';
+import type { AppMsgEx, AppMsgExWithFakeID, PublishInfo, PublishPage } from '~/types/types';
 import { db } from './db';
 import { type MpAccount, updateInfoCache } from './info';
 
@@ -47,6 +47,48 @@ export async function updateArticleCache(account: MpAccount, publish_page: Publi
       nickname: account.nickname,
       round_head_img: account.round_head_img,
       total_count: total_count,
+    });
+  });
+}
+
+/**
+ * 写入通过 Credential 接口获取的文章
+ * @description 已存在的文章不覆盖，保留公众号后台接口带来的合集等更完整字段及下载状态
+ * @param account
+ * @param articles
+ * @param completed 是否已同步到最早一条消息
+ */
+export async function addArticleCache(account: MpAccount, articles: AppMsgEx[], completed: boolean) {
+  await db.transaction('rw', ['article', 'info'], async () => {
+    const fakeid = account.fakeid;
+    let msgCount = 0;
+    let articleCount = 0;
+
+    for (const article of articles) {
+      const key = `${fakeid}:${article.aid}`;
+      if (await db.article.get(key)) {
+        continue;
+      }
+      await db.article.put({ ...article, fakeid, _status: '' }, key);
+      articleCount++;
+      if (article.itemidx === 1) {
+        msgCount++;
+      }
+    }
+
+    // 该接口不返回消息总数：同步完成时以已缓存消息数为准，否则保留已有值
+    const info = await db.info.get(fakeid);
+    const cachedMsgCount = (info?.count || 0) + msgCount;
+    const totalCount = info?.total_count || 0;
+
+    await updateInfoCache({
+      fakeid: fakeid,
+      completed: completed,
+      count: msgCount,
+      articles: articleCount,
+      nickname: account.nickname,
+      round_head_img: account.round_head_img,
+      total_count: completed ? Math.max(cachedMsgCount, totalCount) : totalCount,
     });
   });
 }

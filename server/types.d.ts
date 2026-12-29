@@ -10,6 +10,7 @@ export interface RequestOptions {
   body?: Record<string, string | number | undefined>;
   parseJson?: boolean;
   cookie?: string;
+  userAgent?: string;
   referer?: string;
   redirect?: RequestRedirect;
 

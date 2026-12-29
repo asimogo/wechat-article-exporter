@@ -17,7 +17,7 @@ export async function proxyMpRequest(options: RequestOptions) {
   const headers = new Headers({
     Referer: 'https://mp.weixin.qq.com/',
     Origin: 'https://mp.weixin.qq.com',
-    'User-Agent': USER_AGENT,
+    'User-Agent': options.userAgent || USER_AGENT,
     'Accept-Encoding': 'identity', // 禁用压缩，避免出现response.clone() bug
   });
 

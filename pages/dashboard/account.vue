@@ -12,7 +12,7 @@ import type {
 import { AgGridVue } from 'ag-grid-vue3';
 import { defu } from 'defu';
 import { formatTimeStamp } from '#shared/utils/helpers';
-import { getArticleList } from '~/apis';
+import { findValidCredential, getArticleList } from '~/apis';
 import GlobalSearchAccountDialog from '~/components/global/SearchAccountDialog.vue';
 import GridAccountActions from '~/components/grid/AccountActions.vue';
 import GridLoadProgress from '~/components/grid/LoadProgress.vue';
@@ -66,12 +66,17 @@ function addAccount() {
 }
 async function onSelectAccount(account: MpAccount) {
   addBtnLoading.value = true;
-  await loadAccountArticle(account, false);
-  await refresh();
-  addBtnLoading.value = false;
-  toast.success('公众号添加成功', `已成功添加公众号【${account.nickname}】，并同步了第一页的文章数据`);
-  // 通知 Credentials 面板按钮立即变更为“已添加”
-  accountEventBus.emit('account-added', { fakeid: account.fakeid });
+  try {
+    await loadAccountArticle(account, false);
+    toast.success('公众号添加成功', `已成功添加公众号【${account.nickname}】，并同步了第一页的文章数据`);
+    // 通知 Credentials 面板按钮立即变更为“已添加”
+    accountEventBus.emit('account-added', { fakeid: account.fakeid });
+  } catch (e: any) {
+    toast.error('添加公众号失败', e.message);
+  } finally {
+    await refresh();
+    addBtnLoading.value = false;
+  }
 }
 
 // 表示同步过程中是否执行了取消操作
@@ -94,7 +99,7 @@ async function _load(account: MpAccount, begin: number, loadMore: boolean, promi
   syncingRowId.value = account.fakeid;
   isSyncing.value = true;
 
-  const [articles, completed] = await getArticleList(account, begin);
+  const [articles, completed, nextBegin] = await getArticleList(account, begin);
   if (isCanceled.value) {
     isCanceled.value = false;
     promise.reject(new Error('已取消同步'));
@@ -108,8 +113,7 @@ async function _load(account: MpAccount, begin: number, loadMore: boolean, promi
     return;
   }
 
-  const count = articles.filter(article => article.itemidx === 1).length; // 消息数
-  begin += count;
+  begin = nextBegin;
 
   // 检查是否可以「快进」，也就是存在比 lastArticle 更早的缓存数据
   // todo: 这里还可以继续优化，防止出现多段不连续的范围
@@ -125,7 +129,8 @@ async function _load(account: MpAccount, begin: number, loadMore: boolean, promi
     }
   }
 
-  if (articles.at(-1)!.create_time < syncToTimestamp) {
+  // Credential 接口的一页可能全是非图文消息，此时 articles 为空
+  if (articles.length > 0 && articles.at(-1)!.create_time < syncToTimestamp) {
     // 已同步到配置的时间范围
     loadMore = false;
   }
@@ -170,12 +175,13 @@ async function loadAccountArticle(account: MpAccount, loadMore = true) {
 
 // 同步所有公众号
 async function loadSelectedAccountArticle() {
-  if (!checkLogin()) return;
+  const rows = getSelectedRows();
+  // 有有效 Credential 的公众号走微信客户端接口，无需登录公众号后台
+  if (!rows.every(row => findValidCredential(row.fakeid)) && !checkLogin()) return;
 
   isCanceled.value = false;
 
   try {
-    const rows = getSelectedRows();
     for (const account of rows) {
       await loadAccountArticle(account);
     }
@@ -308,7 +314,7 @@ const columnDefs = ref<ColDef[]>([
     cellRenderer: GridAccountActions,
     cellRendererParams: {
       onSync: (params: ICellRendererParams) => {
-        if (!checkLogin()) return;
+        if (!findValidCredential(params.data.fakeid) && !checkLogin()) return;
 
         isCanceled.value = false;
         loadAccountArticle(params.data)
@@ -537,7 +543,7 @@ const { getActualDateRange } = useSyncDeadline();
       <!-- 同步失效提示 -->
       <div class="flex flex-shrink-0 items-center gap-2 px-3 py-2 text-sm text-rose-600 dark:text-rose-300">
         <UIcon name="i-lucide:alert-triangle" class="size-4 shrink-0" />
-        <span>微信已关闭历史文章列表接口，「同步」当前无法拉取新数据；已同步的文章仍可正常下载和导出。</span>
+        <span>微信已关闭公众号后台的文章列表接口，「同步」需先在右上角「抓取 Credentials」中获取该公众号的 Credential（有效期约 25 分钟），过期后需重新抓取。</span>
       </div>
 
       <!-- 数据表格 -->
