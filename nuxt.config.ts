@@ -9,11 +9,6 @@ export default defineNuxtConfig({
   runtimeConfig: {
     public: {
       aggridLicense: process.env.NUXT_AGGRID_LICENSE,
-      // 公开托管站标记（仅公开托管用；默认关闭，fork 私有部署无限速、无下线提示）
-      // 开启后：公开 API 按游客/会员分层限速，文档页展示限速说明与 API 下线提示
-      membership: {
-        enabled: process.env.NUXT_PUBLIC_MEMBERSHIP_ENABLED === 'true',
-      },
     },
     debugMpRequest: false,
   },

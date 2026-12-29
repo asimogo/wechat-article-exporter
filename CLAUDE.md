@@ -33,11 +33,11 @@ yarn docker:publish
 ### 客户端-服务端分离
 
 - **客户端（SPA）：** `app.vue` → `pages/dashboard.vue` 为唯一路由页面，所有 UI 均在客户端运行（SSR 已关闭）。
-- **服务端（Nitro）：** `server/api/` 包含约 25 个接口端点，负责代理转发微信公众平台的 API 请求，处理 CORS 和 Cookie 转发。核心代理逻辑在 `server/utils/proxy-request.ts`。
+- **服务端（Nitro）：** `server/api/` 负责代理转发微信的请求（需要登录态的由调用方带上 Credential 的 cookie）；`server/routes/library/` 是云端文章（R2）的接口。核心代理逻辑在 `server/utils/proxy-request.ts`。
 
 ### 核心数据流
 
-1. 用户通过微信公众平台后台扫码登录认证
+1. 公众号后台扫码登录已被微信关闭，文章列表只能用该公众号的 Credential（微信客户端抓取）获取
 2. `apis/index.ts` 定义客户端 API 函数，调用 Nitro 代理端点
 3. 文章数据获取后经过过滤，通过 Dexie 缓存到 IndexedDB（`store/v2/db.ts`）
 4. 下载调度：`utils/download/Downloader.ts` 使用 `p-queue` 管理并发下载
@@ -45,12 +45,12 @@ yarn docker:publish
 
 ### 关键目录
 
-- `apis/` — 客户端 API 函数定义（getArticleList、getAccountList 等）
+- `apis/` — 客户端 API 函数定义（getArticleList、findValidCredential 等）
 - `composables/` — Vue 3 组合式函数：`useDownloader.ts`（下载调度）、`useExporter.ts`（导出逻辑）、`useBatchDownload.ts`（批量下载管理）
 - `store/v2/` — 基于 Dexie 的 IndexedDB 缓存（文章、评论、元数据、资源、HTML 内容）
 - `utils/download/` — 核心下载/导出类：`Downloader.ts`、`Exporter.ts`、`BaseDownloader.ts`、`ProxyManager.ts`
 - `server/api/web/mp/` — 代理微信公众平台请求的 Nitro 端点
-- `server/utils/` — 服务端工具：代理请求处理、Cookie 管理、日志
+- `server/utils/` — 服务端工具：代理请求处理、云端文章存储与用量闸门、日志
 - `shared/utils/` — 客户端与服务端共享代码（HTML 解析、请求工具函数）
 - `config/` — 应用常量、公共 API 端点定义、AG Grid 配置
 - `types/` — TypeScript 类型定义（AppMsgEx、AccountInfo、credentials、comments 等）
@@ -73,4 +73,3 @@ Nuxt UI v2 + TailwindCSS 提供组件和样式。AG Grid Enterprise 用于文章
 - `NITRO_KV_DRIVER` — 存储驱动（本地/Docker 用 `fs`，Cloudflare 用 `cloudflare-kv-binding`）
 - `NITRO_KV_BASE` — KV 数据目录（默认：`.data/kv`）
 - `NUXT_DEBUG_MP_REQUEST` — 开启微信代理请求调试（仅开发环境）
-- `DEBUG_KEY` — 调试端点认证密钥

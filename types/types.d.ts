@@ -1,10 +1,3 @@
-export interface LoginAccount {
-  nickname: string;
-  avatar: string;
-  expires: string;
-  err?: string;
-}
-
 export interface BaseResp {
   err_msg: string;
   ret: number;
