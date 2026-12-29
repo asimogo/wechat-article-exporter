@@ -131,7 +131,7 @@ function deleteSelected() {
   const ids = selected.value.map(row => row.id);
   modal.open(ConfirmModal, {
     title: `确定要删除所选的 ${ids.length} 篇云端文章吗？`,
-    description: '只删除服务器上的这份；已经下载到手机上的不受影响。',
+    description: '会从服务器删除；已同步到手机上的那份，手机下次下拉刷新时也会删除。',
     async onConfirm() {
       deleting.value = true;
       try {

@@ -129,8 +129,9 @@ export function findWeChatLink(text: string): string | undefined {
   return text.match(WECHAT_LINK)?.[0]?.slice(0, 2000);
 }
 
-export async function readInbox(event: H3Event): Promise<InboxItem[]> {
-  const raw = await getLibraryFile(event, INBOX_KEY);
+// 待下载清单和已删除清单都是整份 JSON 数组放一个键里
+async function readList<T>(key: string): Promise<T[]> {
+  const raw = await getLibraryFile(undefined, key);
   try {
     return raw ? JSON.parse(new TextDecoder().decode(raw)) : [];
   } catch {
@@ -138,8 +139,16 @@ export async function readInbox(event: H3Event): Promise<InboxItem[]> {
   }
 }
 
-async function writeInbox(event: H3Event, items: InboxItem[]): Promise<void> {
-  await putLibraryFile(event, INBOX_KEY, new TextEncoder().encode(JSON.stringify(items)));
+async function writeList(key: string, items: unknown[]): Promise<void> {
+  await putLibraryFile(undefined, key, new TextEncoder().encode(JSON.stringify(items)));
+}
+
+export async function readInbox(_event: H3Event): Promise<InboxItem[]> {
+  return readList<InboxItem>(INBOX_KEY);
+}
+
+async function writeInbox(_event: H3Event, items: InboxItem[]): Promise<void> {
+  await writeList(INBOX_KEY, items);
 }
 
 export async function addToInbox(event: H3Event, url: string): Promise<InboxItem> {
@@ -158,4 +167,25 @@ export async function removeFromInbox(event: H3Event, id: string): Promise<void>
       event,
       items.filter(item => item.id !== id)
     );
+}
+
+/**
+ * 已删除清单：在网页或某台手机上删掉的云端文章 id，其他手机下拉刷新时据此删掉自己那份。
+ * 不能只凭「服务器上没有了」判断：KV 列表有延迟，刚同步上来的文章可能暂时不在列表里，会误删手机上唯一的一份。
+ */
+export interface DeletedItem {
+  id: string;
+  at: number;
+}
+
+const DELETED_KEY = 'wxdeleted';
+
+export function readDeleted(): Promise<DeletedItem[]> {
+  return readList<DeletedItem>(DELETED_KEY);
+}
+
+export async function addDeleted(id: string): Promise<void> {
+  const items = (await readDeleted()).filter(item => item.id !== id);
+  // shortcut: 只留最近 500 条，一台手机很久不刷新、期间删了更多篇时，早删的那些会留在它上面
+  await writeList(DELETED_KEY, [...items, { id, at: Date.now() }].slice(-500));
 }
