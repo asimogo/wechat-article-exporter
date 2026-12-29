@@ -35,19 +35,28 @@ export function libraryMime(path: string): string {
   return MIME[path.split('.').pop() || ''] || 'application/octet-stream';
 }
 
-// 图片是二进制：Workers 上直接用 KV 绑定（unstorage 的 KV 驱动会转成 base64，多占三分之一空间）；本地开发走 unstorage
-function binding(event: H3Event): KVBinding | undefined {
-  return (event.context as { cloudflare?: { env?: { KV?: KVBinding } } }).cloudflare?.env?.KV;
+// 图片是二进制：Workers 上直接用 KV 绑定（unstorage 的 KV 驱动会转成 base64，多占三分之一空间）；本地开发走 unstorage。
+// Nitro 在网页请求和队列消息两种入口都会把绑定放进 globalThis.__env__（队列消息没有 event）
+export function cloudflareEnv(): { KV?: KVBinding; SAVE_QUEUE?: QueueBinding } | undefined {
+  return (globalThis as { __env__?: { KV?: KVBinding; SAVE_QUEUE?: QueueBinding } }).__env__;
 }
 
-export async function putLibraryFile(event: H3Event, key: string, body: Uint8Array): Promise<void> {
-  const kv = binding(event);
+export interface QueueBinding {
+  send(body: unknown, options?: { delaySeconds?: number }): Promise<void>;
+}
+
+function binding(): KVBinding | undefined {
+  return cloudflareEnv()?.KV;
+}
+
+export async function putLibraryFile(_event: H3Event | undefined, key: string, body: Uint8Array): Promise<void> {
+  const kv = binding();
   if (kv) await kv.put(key, body);
   else await useStorage('kv').setItemRaw(key, body);
 }
 
-export async function getLibraryFile(event: H3Event, key: string): Promise<Uint8Array | null> {
-  const kv = binding(event);
+export async function getLibraryFile(_event: H3Event | undefined, key: string): Promise<Uint8Array | null> {
+  const kv = binding();
   if (kv) {
     const buf = await kv.get(key, 'arrayBuffer');
     return buf ? new Uint8Array(buf) : null;
