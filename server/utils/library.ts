@@ -101,3 +101,52 @@ export async function listLibrary(event: H3Event): Promise<LibraryEntry[]> {
   );
   return entries.filter(entry => entry !== null).sort((a, b) => (b.meta.savedAt ?? 0) - (a.meta.savedAt ?? 0));
 }
+
+/**
+ * 待下载清单：没装 App 的设备（比如不开开发者模式的 iPhone）在 /library/add 发来链接，装了 App 的手机打开时取走并下载。
+ * 只存链接，文章仍由手机直接向微信下载。整份清单放一个键里，App 轮询只花读取额度（列举键每天只有 1000 次）。
+ * shortcut: 读-改-写没有加锁，同一瞬间「发来」和「取走」可能丢一条；个人使用够用，多人共用时改成每条一个键。
+ */
+export interface InboxItem {
+  id: string;
+  url: string;
+  at: number;
+}
+
+const INBOX_KEY = 'wxinbox';
+const WECHAT_LINK = /https?:\/\/mp\.weixin\.qq\.com\/[^\s<>"'，。）)]+/;
+
+export function findWeChatLink(text: string): string | undefined {
+  return text.match(WECHAT_LINK)?.[0]?.slice(0, 2000);
+}
+
+export async function readInbox(event: H3Event): Promise<InboxItem[]> {
+  const raw = await getLibraryFile(event, INBOX_KEY);
+  try {
+    return raw ? JSON.parse(new TextDecoder().decode(raw)) : [];
+  } catch {
+    return [];
+  }
+}
+
+async function writeInbox(event: H3Event, items: InboxItem[]): Promise<void> {
+  await putLibraryFile(event, INBOX_KEY, new TextEncoder().encode(JSON.stringify(items)));
+}
+
+export async function addToInbox(event: H3Event, url: string): Promise<InboxItem> {
+  const items = await readInbox(event);
+  const existing = items.find(item => item.url === url);
+  if (existing) return existing;
+  const item = { id: crypto.randomUUID().replaceAll('-', '').slice(0, 16), url, at: Date.now() };
+  await writeInbox(event, [...items, item].slice(-200));
+  return item;
+}
+
+export async function removeFromInbox(event: H3Event, id: string): Promise<void> {
+  const items = await readInbox(event);
+  if (items.some(item => item.id === id))
+    await writeInbox(
+      event,
+      items.filter(item => item.id !== id)
+    );
+}
