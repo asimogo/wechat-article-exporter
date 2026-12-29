@@ -13,13 +13,10 @@ import { AgGridVue } from 'ag-grid-vue3';
 import { defu } from 'defu';
 import { formatTimeStamp } from '#shared/utils/helpers';
 import { findValidCredential, getArticleList } from '~/apis';
-import GlobalSearchAccountDialog from '~/components/global/SearchAccountDialog.vue';
 import GridAccountActions from '~/components/grid/AccountActions.vue';
 import GridLoadProgress from '~/components/grid/LoadProgress.vue';
 import ConfirmModal from '~/components/modal/Confirm.vue';
-import LoginModal from '~/components/modal/Login.vue';
 import toastFactory from '~/composables/toast';
-import useLoginCheck from '~/composables/useLoginCheck';
 import { IMAGE_PROXY, websiteName } from '~/config';
 import { sharedGridOptions } from '~/config/shared-grid-options';
 import { deleteAccountData } from '~/store/v2';
@@ -41,7 +38,6 @@ interface PromiseInstance {
 
 const toast = toastFactory();
 const modal = useModal();
-const { checkLogin } = useLoginCheck();
 
 const { getSyncTimestamp, getSyncRangeLabel, isSyncAll } = useSyncDeadline();
 const syncToTimestamp = getSyncTimestamp();
@@ -56,27 +52,16 @@ accountEventBus.on(event => {
   }
 });
 
-const searchAccountDialogRef = ref<typeof GlobalSearchAccountDialog | null>(null);
-
-const addBtnLoading = ref(false);
-function addAccount() {
-  if (!checkLogin()) return;
-
-  searchAccountDialogRef.value!.open();
-}
-async function onSelectAccount(account: MpAccount) {
-  addBtnLoading.value = true;
-  try {
-    await loadAccountArticle(account, false);
-    toast.success('公众号添加成功', `已成功添加公众号【${account.nickname}】，并同步了第一页的文章数据`);
-    // 通知 Credentials 面板按钮立即变更为“已添加”
-    accountEventBus.emit('account-added', { fakeid: account.fakeid });
-  } catch (e: any) {
-    toast.error('添加公众号失败', e.message);
-  } finally {
-    await refresh();
-    addBtnLoading.value = false;
+// 同步走微信客户端接口，需要有效 Credential（公众号后台的文章列表接口已被微信关闭，本站也不再提供后台登录）
+function requireCredential(accounts: MpAccount[]): boolean {
+  const missing = accounts.filter(account => !findValidCredential(account.fakeid));
+  if (missing.length > 0) {
+    toast.warning(
+      '缺少有效的 Credential',
+      `请先在右上角「抓取 Credentials」中获取【${missing.map(account => account.nickname || account.fakeid).join('、')}】的 Credential`
+    );
   }
+  return missing.length === 0;
 }
 
 // 表示同步过程中是否执行了取消操作
@@ -164,10 +149,6 @@ async function loadAccountArticle(account: MpAccount, loadMore = true) {
     _load(account, 0, loadMore, promise).catch(e => {
       syncingRowId.value = null;
       isSyncing.value = false;
-
-      if (e.message === 'session expired') {
-        modal.open(LoginModal);
-      }
       reject(e);
     });
   });
@@ -176,8 +157,7 @@ async function loadAccountArticle(account: MpAccount, loadMore = true) {
 // 同步所有公众号
 async function loadSelectedAccountArticle() {
   const rows = getSelectedRows();
-  // 有有效 Credential 的公众号走微信客户端接口，无需登录公众号后台
-  if (!rows.every(row => findValidCredential(row.fakeid)) && !checkLogin()) return;
+  if (!requireCredential(rows)) return;
 
   isCanceled.value = false;
 
@@ -314,7 +294,7 @@ const columnDefs = ref<ColDef[]>([
     cellRenderer: GridAccountActions,
     cellRendererParams: {
       onSync: (params: ICellRendererParams) => {
-        if (!findValidCredential(params.data.fakeid) && !checkLogin()) return;
+        if (!requireCredential([params.data])) return;
 
         isCanceled.value = false;
         loadAccountArticle(params.data)
@@ -501,9 +481,6 @@ const { getActualDateRange } = useSyncDeadline();
     <div class="flex flex-col h-full divide-y divide-gray-200">
       <!-- 顶部操作区 -->
       <header class="flex items-stretch gap-3 px-3 py-3">
-        <UButton icon="i-lucide:user-plus" color="blue" :disabled="isDeleting || addBtnLoading" @click="addAccount">
-          {{ addBtnLoading ? '添加中...' : '添加' }}
-        </UButton>
         <UButton icon="i-lucide:arrow-down-to-line" color="blue" :loading="importBtnLoading" @click="importAccount">
           批量导入
           <input ref="fileRef" type="file" accept=".json" class="hidden" @change="handleFileChange" />
@@ -561,7 +538,5 @@ const { getActualDateRange } = useSyncDeadline();
       ></ag-grid-vue>
     </div>
 
-    <!-- 添加公众号弹框 -->
-    <GlobalSearchAccountDialog ref="searchAccountDialogRef" @select:account="onSelectAccount" />
   </div>
 </template>

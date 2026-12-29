@@ -132,9 +132,7 @@
 <script setup lang="ts">
 import dayjs from 'dayjs';
 import { findValidCredential, getArticleList } from '~/apis';
-import LoginModal from '~/components/modal/Login.vue';
 import toastFactory from '~/composables/toast';
-import useLoginCheck from '~/composables/useLoginCheck';
 import { CREDENTIAL_API_HOST, CREDENTIAL_LIVE_MINUTES } from '~/config';
 import { getInfoCache, type MpAccount } from '~/store/v2/info';
 import type { ParsedCredential } from '~/types/credential';
@@ -159,8 +157,6 @@ const tabs = [
   },
 ];
 
-const { checkLogin } = useLoginCheck();
-
 const credentials = useLocalStorage<ParsedCredential[]>('auto-detect-credentials:credentials', []);
 for (const item of credentials.value) {
   item.valid = Date.now() < item.timestamp + 1000 * 60 * CREDENTIAL_LIVE_MINUTES;
@@ -168,7 +164,6 @@ for (const item of credentials.value) {
 const validCredentialCount = computed(() => credentials.value.filter(c => c.valid).length);
 const pendingCredentialCount = computed(() => credentials.value.filter(c => c.valid && !c.added).length);
 const toast = toastFactory();
-const modal = useModal();
 
 const addingBiz = ref<string | null>(null);
 
@@ -501,8 +496,11 @@ async function addAccount(credential: ParsedCredential) {
   if (credential.added || addingBiz.value === credential.biz) {
     return;
   }
-  // 有效 Credential 走微信客户端接口，无需登录公众号后台
-  if (!findValidCredential(credential.biz) && !checkLogin()) return;
+  // 添加时会用 Credential 拉取第一页文章（微信客户端接口），过期就拉不到
+  if (!findValidCredential(credential.biz)) {
+    toast.warning('Credential 已过期', '请重新抓取该公众号的 Credential 后再添加');
+    return;
+  }
 
   addingBiz.value = credential.biz;
   const nickname = credential.nickname || credential.biz;
@@ -523,11 +521,7 @@ async function addAccount(credential: ParsedCredential) {
     // 通知其他视图（如公众号管理列表）立即刷新
     accountEventBus.emit('account-added', { fakeid: credential.biz });
   } catch (error: any) {
-    if (error?.message === 'session expired') {
-      modal.open(LoginModal);
-    } else {
-      toast.error('添加公众号失败', error?.message || '未知错误');
-    }
+    toast.error('添加公众号失败', error?.message || '未知错误');
   } finally {
     addingBiz.value = null;
   }
