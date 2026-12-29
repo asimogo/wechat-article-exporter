@@ -5,7 +5,7 @@ import { USER_AGENT } from '~/config';
  * 快捷指令保存的后台任务。拆成很多次小调用，每次只做一点事：
  * 每次下几张图片、停几秒再下一批（不对微信一下子并发几十个请求），最后一次生成网页、一次生成 Markdown（最耗 CPU）。
  * 每一步是队列里的一条消息（Cloudflare Queues 免费版每天 1 万次操作，每条消息算 3 次）。
- * 正文 HTML 太大放不进消息（上限 128 KB），先存在 KV 的 wxjob:<job>，做完删掉。
+ * 正文 HTML 太大放不进消息（上限 128 KB），先存在 wxjob:<文章 id>:<job>，做完删掉（状态页据此数出正在保存的篇数）。
  */
 export interface SaveJob {
   id: string;
@@ -33,7 +33,7 @@ export const MAX_IMAGES = 300;
 const SWIFT_EPOCH = 978307200; // App 的 meta.json 用 Swift 默认日期编码：距 2001-01-01 的秒数
 
 const encode = (text: string) => new TextEncoder().encode(text);
-const jobKey = (job: SaveJob) => `wxjob:${job.job}`;
+const jobKey = (job: SaveJob) => `wxjob:${job.id}:${job.job}`;
 
 export async function startSaveJob(job: SaveJob, content: string): Promise<void> {
   await putLibraryFile(undefined, jobKey(job), encode(content));
@@ -90,7 +90,7 @@ export async function runSaveStep(job: SaveJob): Promise<void> {
     };
     // meta.json 最后写：有了它文章才出现在列表里，App 才会来拉
     await putLibraryFile(undefined, libraryKey(job.id, 'meta.json'), encode(JSON.stringify(meta)));
-    await useStorage('kv').removeItem(jobKey(job));
+    await removeLibraryKeys([jobKey(job)]);
   } catch (error) {
     if (job.tries >= 3) return console.error('save job gave up', job.id, job.step, error);
     await enqueue({ ...job, tries: job.tries + 1 }, 10 * (job.tries + 1));

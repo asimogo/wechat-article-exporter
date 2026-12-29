@@ -13,6 +13,7 @@ export default defineEventHandler(async event => {
       throw createError({ statusCode: 400, statusMessage: 'bad meta.json' });
     }
   }
+  await assertWritable(); // R2 用量接近免费额度时拒绝，免得产生费用
   await putLibraryFile(event, libraryKey(id, path), new Uint8Array(body));
   return { ok: true };
 });

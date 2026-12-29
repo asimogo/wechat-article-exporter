@@ -21,6 +21,8 @@ export default defineEventHandler(async event => {
       : Object.values(body ?? {})
           .map(String)
           .join(' ');
+  const paused = await writeBlockReason();
+  if (paused) return reply(507, `服务器已暂停保存：${paused}，避免产生费用。`);
   const source = findWeChatLink(text);
   if (!source) {
     // 回显收到的开头部分（去掉表单分隔行），方便在快捷指令的通知里看出发来的是什么

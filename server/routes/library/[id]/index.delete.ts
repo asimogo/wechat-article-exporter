@@ -3,7 +3,10 @@
 export default defineEventHandler(async event => {
   const id = getRouterParam(event, 'id') || '';
   if (!LIBRARY_ID.test(id)) throw createError({ statusCode: 400, statusMessage: 'bad id' });
+  const replace = Boolean(getQuery(event).replace);
+  // 重新同步时如果接下来的上传会被闸门拒绝，就别先删掉旧的那份
+  if (replace) await assertWritable();
   const removed = await deleteLibraryArticle(id);
-  if (!getQuery(event).replace) await addDeleted(id);
+  if (!replace) await addDeleted(id);
   return { ok: true, removed };
 });
