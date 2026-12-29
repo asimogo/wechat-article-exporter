@@ -3,8 +3,7 @@
     <template #header>
       <h3 class="text-2xl font-semibold">代理节点</h3>
       <p class="text-sm text-slate-10 font-serif">
-        若此处留空，则网站将使用
-        <ExternalLink :href="docsWebSite + '/get-started/proxy.html'" text="公共代理" /> 进行资源下载。
+        若此处留空，则由本站服务端转发进行资源下载（原公共代理已停用）。
       </p>
       <p>
         <ExternalLink :href="docsWebSite + '/get-started/private-proxy.html'" text="如何搭建代理节点？" />

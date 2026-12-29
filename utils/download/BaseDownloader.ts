@@ -35,7 +35,7 @@ export class BaseDownloader {
 
     const proxies = (preferences.value as Preferences).privateProxyList || [];
     if (proxies.length === 0) {
-      // 如果没有配置私有代理，则使用公共代理
+      // 如果没有配置私有代理，则由本站服务端转发
       proxies.push(...PUBLIC_PROXY_LIST);
     }
 
